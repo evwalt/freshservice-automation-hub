@@ -1,0 +1,8 @@
+@if (Data is not null)
+{
+    <h2>@Data.Title</h2><p>@Data.Filter</p>
+    <table><caption>@Data.Title (@Data.Rows.Count rows)</caption><thead><tr>@foreach(var column in Data.Columns) { <th scope="col">@column</th> }</tr></thead><tbody>
+    @foreach(var row in Data.Rows) { <tr>@foreach(var cell in row) { <td>@cell</td> }</tr> }
+    </tbody></table>
+}
+@code { [Parameter] public Report? Data { get; set; } }

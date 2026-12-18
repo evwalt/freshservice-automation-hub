@@ -1,0 +1,18 @@
+@page "/"
+@inject Reporting Reports
+@inject IAccessService Access
+<h1>Operational reports</h1>
+<label for="kind">Report</label>
+<select id="kind" @bind="kind" @bind:after="Load"><option value="sla">SLA breaches</option><option value="aging">Ticket aging</option><option value="response">First response</option><option value="changes">Change calendar</option><option value="assets">Asset inventory</option></select>
+<label for="group">Group</label><select id="group" @bind="group" @bind:after="Load"><option value="">All groups</option>@foreach(var item in groups){<option value="@item.Id">@item.Name</option>}</select>
+<p><a href="@Export("csv")">CSV export</a> | <a href="@Export("xlsx")">Excel export</a></p>
+<ReportTable Data="report" />
+@code {
+    private string kind = "sla";
+    private long? group;
+    private List<Group> groups = [];
+    private Report? report;
+    protected override async Task OnInitializedAsync() { groups = await Access.Groups(); await Load(); }
+    private async Task Load() => report = await Reports.Get(kind,group);
+    private string Export(string extension) => $"/api/reports/{kind}/{extension}?group={group}";
+}

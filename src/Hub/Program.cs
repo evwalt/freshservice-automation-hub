@@ -18,6 +18,8 @@ builder.Services.AddScoped<ISyncService>(s => s.GetRequiredService<Services>());
 builder.Services.AddHostedService<SyncWorker>();
 builder.Services.AddScoped<Workflow>();
 builder.Services.AddScoped<Reconciliation>();
+builder.Services.AddScoped<Reporting>();
+builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 var app = builder.Build();
 using (var scope = app.Services.CreateScope()) await scope.ServiceProvider.GetRequiredService<HubDb>().Database.MigrateAsync();
 app.MapGet("/health", () => Results.Ok());
@@ -39,4 +41,11 @@ app.MapPost("/api/access/apply", async (AccessRequest request, Reconciliation se
     try { return Results.Ok(new { applied = await service.Apply(request) }); }
     catch (InvalidOperationException) { return Results.Conflict(); }
 });
+app.MapGet("/api/reports/{kind}/{format}", async (string kind, string format, long? group, Reporting reports) =>
+{
+    var report = await reports.Get(kind,group);
+    return format == "xlsx" ? Results.File(Reporting.Excel(report), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", kind+".xlsx") : Results.File(Reporting.Csv(report),"text/csv",kind+".csv");
+});
+app.UseAntiforgery();
+app.MapRazorComponents<Hub.Components.App>().AddInteractiveServerRenderMode();
 app.Run();
