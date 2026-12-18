@@ -1,7 +1,8 @@
 using System.Text.Json.Nodes;
-var app = WebApplication.CreateBuilder(args).Build();
+
+var builder = WebApplication.CreateSlimBuilder(args);
+var app = builder.Build();
 var data = new Dictionary<string, JsonArray>();
-var now = DateTime.UtcNow;
 data["tickets"] = JsonNode.Parse("""[{"id":101,"subject":"New hire provisioning","status":2,"priority":2,"group_id":10,"category":"Service Request","sub_category":"Onboarding","type":"Service Request","created_at":"2026-12-01T08:00:00Z","updated_at":"2026-12-01T08:00:00Z","due_by":"2026-12-02T08:00:00Z","stats":{"first_responded_at":"2026-12-01T08:15:00Z"}}]""")!.AsArray();
 data["changes"] = JsonNode.Parse("""[{"id":201,"subject":"Upgrade filing portal","status":1,"risk":3,"impact":2,"planned_start_date":"2027-02-01T08:00:00Z","planned_end_date":"2027-02-01T10:00:00Z","updated_at":"2026-12-01T08:00:00Z","custom_fields":{"rollback_plan":"Restore prior package","approval_status":"Pending"}}]""")!.AsArray();
 data["assets"] = JsonNode.Parse("""[{"id":301,"display_id":301,"name":"Laptop 301","user_id":401,"updated_at":"2026-12-01T08:00:00Z","type_fields":{"warranty_expiry_date":"2027-04-01"}}]""")!.AsArray();
@@ -32,6 +33,26 @@ app.MapPut("/api/v2/{resource}/{id:long}", (string resource, long id, JsonObject
         foreach (var field in update) row[field.Key] = field.Value?.DeepClone();
         if (row["updated_at"] != null) row["updated_at"] = DateTime.UtcNow;
         return Results.Json(new Dictionary<string, object> { [resource.TrimEnd('s')] = row.DeepClone() });
+    }
+});
+app.MapDelete("/api/v2/agents/{id:long}", (long id) =>
+{
+    lock (gate)
+    {
+        var agent = data["agents"].FirstOrDefault(x => (long?)x!["id"] == id);
+        if (agent == null) return Results.NotFound();
+        agent["active"] = false;
+        return Results.Json(new { agent = agent.DeepClone() });
+    }
+});
+app.MapPut("/api/v2/agents/{id:long}/reactivate", (long id) =>
+{
+    lock (gate)
+    {
+        var agent = data["agents"].FirstOrDefault(x => (long?)x!["id"] == id);
+        if (agent == null) return Results.NotFound();
+        agent["active"] = true;
+        return Results.Json(new { agent = agent.DeepClone() });
     }
 });
 app.MapPost("/api/v2/tickets/{id:long}/tasks", (long id, JsonObject body) =>

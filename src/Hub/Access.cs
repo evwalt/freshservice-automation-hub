@@ -41,7 +41,13 @@ public sealed class Reconciliation(IFreshservice api, HubDb db)
         if (plan.ApprovalToken != request.ApprovalToken) throw new InvalidOperationException("Approval does not match current changes");
         foreach (var change in plan.Changes)
         {
-            await api.Write<Agent>(HttpMethod.Put, $"agents/{change.AgentId}", new { active=change.Active, member_of=change.Groups }, "agent");
+            if (change.Active)
+            {
+                var current = (await api.List<Agent>("agents")).Single(x => x.Id == change.AgentId);
+                if (!current.Active) await api.Write<Agent>(HttpMethod.Put, $"agents/{change.AgentId}/reactivate", new {}, "agent");
+            }
+            await api.Write<Agent>(HttpMethod.Put, $"agents/{change.AgentId}", new { member_of=change.Groups }, "agent");
+            if (!change.Active) await api.Write<Agent>(HttpMethod.Delete, $"agents/{change.AgentId}", new {}, "agent");
             db.Audits.Add(new AuditRecord { At=DateTime.UtcNow, Action=System.Text.Json.JsonSerializer.Serialize(change) });
             await db.SaveChangesAsync();
         }
