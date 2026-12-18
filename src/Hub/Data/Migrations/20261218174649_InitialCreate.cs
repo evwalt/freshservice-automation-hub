@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Hub.Data.Migrations
 {
-    public partial class NormalizeResources : Migration
+    public partial class InitialCreate : Migration
     {
         protected override void Up(MigrationBuilder migrationBuilder)
         {
@@ -260,12 +260,21 @@ namespace Hub.Data.Migrations
                 table: "Tickets",
                 column: "UpdatedAt");
 
-            LegacyUpgrade.Copy(migrationBuilder, ActiveProvider);
         }
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            throw new NotSupportedException("Restore the database backup to return to the legacy schema.");
+            // Drop dependents before the tables they reference.
+            migrationBuilder.DropTable(name: "AccessAuditEntries");
+            migrationBuilder.DropTable(name: "AgentGroupMemberships");
+            migrationBuilder.DropTable(name: "Assets");
+            migrationBuilder.DropTable(name: "Changes");
+            migrationBuilder.DropTable(name: "SyncCheckpoints");
+            migrationBuilder.DropTable(name: "Tickets");
+            migrationBuilder.DropTable(name: "WebhookEvents");
+            migrationBuilder.DropTable(name: "Agents");
+            migrationBuilder.DropTable(name: "Groups");
+            migrationBuilder.DropTable(name: "Requesters");
         }
     }
 }
