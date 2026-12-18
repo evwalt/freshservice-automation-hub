@@ -20,6 +20,6 @@ public class AccessTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.Apply(new(roster,"wrong")));
         Assert.Empty(api.Writes);
         Assert.Equal(2, await service.Apply(new(roster,plan.ApprovalToken)));
-        Assert.Equal(2, await db.Audits.CountAsync());
+        Assert.Equal(2, await db.AccessAuditEntries.CountAsync());
     }
 }

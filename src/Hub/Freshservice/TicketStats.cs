@@ -1,3 +1,3 @@
 namespace Hub;
 
-public record TicketStats(DateTime? FirstRespondedAt);
+public record TicketStats(DateTime? FirstRespondedAt, DateTime? ResolvedAt = null);

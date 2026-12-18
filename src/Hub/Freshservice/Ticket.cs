@@ -16,4 +16,5 @@ public record Ticket(
     DateTime? FrDueBy,
     TicketStats? Stats,
     string? Type = null,
-    Dictionary<string, JsonElement>? CustomFields = null);
+    Dictionary<string, JsonElement>? CustomFields = null,
+    long? RequesterId = null);

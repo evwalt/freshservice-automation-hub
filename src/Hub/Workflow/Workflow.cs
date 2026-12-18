@@ -3,7 +3,7 @@ using System.Text;
 using Microsoft.EntityFrameworkCore;
 
 namespace Hub;
-public record WorkflowEvent(string EventId, long TicketId, string Category, string Subcategory);
+
 public sealed class Workflow(HubDb db, IFreshservice api, IConfiguration config)
 {
     private static readonly SemaphoreSlim Gate = new(1);
@@ -15,21 +15,29 @@ public sealed class Workflow(HubDb db, IFreshservice api, IConfiguration config)
     }
     public async Task<int> Handle(WorkflowEvent ev, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(ev.EventId) || ev.EventId.Length > 150 || ev.TicketId <= 0) throw new ArgumentException("Invalid event");
+        if (string.IsNullOrWhiteSpace(ev.EventId) || ev.EventId.Length > 150 || ev.TicketId <= 0)
+        {
+            throw new ArgumentException("Invalid event");
+        }
         await Gate.WaitAsync(ct);
         try
         {
-            if (await db.Events.AnyAsync(x => x.Id == ev.EventId, ct)) return 0;
+            if (await db.WebhookEvents.AnyAsync(x => x.Id == ev.EventId && x.Step == "", ct))
+            {
+                return 0;
+            }
             var count = 0;
             if (ev.Subcategory.Equals("Onboarding", StringComparison.OrdinalIgnoreCase))
             {
                 foreach (var group in new[] { "Access", "Equipment", "Accounts" })
                 {
-                    var key = $"{ev.EventId}:{group}";
-                    if (await db.Events.AnyAsync(x => x.Id == key, ct)) continue;
+                    if (await db.WebhookEvents.AnyAsync(x => x.Id == ev.EventId && x.Step == group, ct))
+                    {
+                        continue;
+                    }
                     var groupId = config.GetValue<long>($"Onboarding:{group}");
                     await api.CreateTask(ev.TicketId, $"Provision {group.ToLowerInvariant()}", groupId, ct);
-                    db.Events.Add(new EventRecord { Id = key, ProcessedAt = DateTime.UtcNow });
+                    db.WebhookEvents.Add(new WebhookEvent { Id = ev.EventId, Step = group, ProcessedAt = DateTime.UtcNow });
                     await db.SaveChangesAsync(ct);
                     count++;
                 }
@@ -39,10 +47,13 @@ public sealed class Workflow(HubDb db, IFreshservice api, IConfiguration config)
                 await api.Write<Ticket>(HttpMethod.Put, $"tickets/{ev.TicketId}", new { group_id = groupId }, "ticket", ct);
                 count++;
             }
-            db.Events.Add(new EventRecord { Id = ev.EventId, ProcessedAt = DateTime.UtcNow });
+            db.WebhookEvents.Add(new WebhookEvent { Id = ev.EventId, ProcessedAt = DateTime.UtcNow });
             await db.SaveChangesAsync(ct);
             return count;
         }
-        finally { Gate.Release(); }
+        finally
+        {
+            Gate.Release();
+        }
     }
 }

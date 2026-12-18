@@ -43,14 +43,14 @@ public class ClientTests
         await using var db = new HubDb(options.Options);
         try {
             await db.Database.MigrateAsync();
-            db.Snapshots.Add(new Snapshot { Resource="tickets", Id=1, Json="{}", UpdatedAt=DateTime.UtcNow, DueBy=DateTime.UtcNow.AddDays(-1), Status=2 });
+            db.Tickets.Add(new TicketEntity { Id=1, UpdatedAt=DateTime.UtcNow, DueBy=DateTime.UtcNow.AddDays(-1), Status=2 });
             await db.SaveChangesAsync();
-            Assert.Single(await db.Snapshots.ToListAsync());
+            Assert.Single(await db.Tickets.ToListAsync());
             if (sql != null) {
-                Assert.Equal(1, await db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM dbo.SlaBreach").SingleAsync());
-                Assert.Equal(1, await db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM dbo.TicketAging").SingleAsync());
-                Assert.Equal(0, await db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM dbo.AssetWarranty").SingleAsync());
-                await db.Database.ExecuteSqlRawAsync("EXEC dbo.SlaMetrics 1, '2026-01-01', '2027-01-01'");
+                Assert.Equal(1, await db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM dbo.vw_SlaBreach").SingleAsync());
+                Assert.Equal(1, await db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM dbo.vw_TicketAgingByGroup").SingleAsync());
+                Assert.Equal(0, await db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM dbo.vw_AssetWarranty").SingleAsync());
+                await db.Database.ExecuteSqlRawAsync("EXEC dbo.usp_SlaMetricsByGroup '2026-01-01', '2027-01-01'");
             }
         } finally { await db.Database.EnsureDeletedAsync(); }
     }

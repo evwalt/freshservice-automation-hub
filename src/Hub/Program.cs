@@ -6,7 +6,6 @@ builder.Services.AddDbContext<HubDb>(o => {
     var sql = builder.Configuration.GetConnectionString("SqlServer");
     if (string.IsNullOrEmpty(sql)) o.UseSqlite(builder.Configuration.GetConnectionString("Sqlite") ?? "Data Source=hub.db");
     else o.UseSqlServer(sql);
-    o.ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.RelationalEventId.PendingModelChangesWarning));
 });
 builder.Services.AddHttpClient<IFreshservice, FreshserviceClient>(http => http.BaseAddress = new Uri(builder.Configuration["Freshservice:BaseUrl"] ?? "http://localhost:5081/api/v2/"));
 builder.Services.AddScoped<Services>();
