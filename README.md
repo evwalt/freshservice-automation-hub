@@ -104,9 +104,9 @@ See the [requirement and acceptance matrix](docs/requirements.md) for the verifi
 
 Measured on macOS 13.7.8 (x86_64) against the local Freshservice fixture API with SQLite.
 
-- One onboarding webhook created three routed tasks in 97.9 ms. Replaying it created zero additional tasks.
-- Roster reconciliation applied two approved changes in 83.7 ms and recorded two audit entries.
-- CSV requests took 37.2 ms for SLA breaches, 10.5 ms for ticket aging, 9.3 ms for first response, 16.4 ms for changes, and 12.6 ms for asset inventory.
+- One onboarding webhook created three routed tasks in 110.5 ms. Replaying it created zero additional tasks.
+- Roster reconciliation applied two approved changes in 87.7 ms and recorded two audit entries.
+- CSV requests took 37.7 ms for SLA breaches, 11.3 ms for ticket aging, 10.0 ms for first response, 19.7 ms for changes, and 12.6 ms for asset inventory.
 - PowerShell preview preserved existing state. Approved execution reassigned asset 301 to requester 501 and deactivated agent 402.
 
 See the [measurement report](docs/results.md) and [PowerShell administration procedure](docs/admin-script.md) for the recorded outcomes.
