@@ -16,6 +16,7 @@ builder.Services.AddScoped<IAssetService>(s => s.GetRequiredService<Services>())
 builder.Services.AddScoped<IAccessService>(s => s.GetRequiredService<Services>());
 builder.Services.AddScoped<ISyncService>(s => s.GetRequiredService<Services>());
 builder.Services.AddHostedService<SyncWorker>();
+builder.Services.AddScoped<Workflow>();
 var app = builder.Build();
 using (var scope = app.Services.CreateScope()) await scope.ServiceProvider.GetRequiredService<HubDb>().Database.MigrateAsync();
 app.MapGet("/health", () => Results.Ok());
@@ -25,4 +26,10 @@ app.MapGet("/api/assets", (IAssetService s) => s.Assets());
 app.MapGet("/api/agents", (IAccessService s) => s.Agents());
 app.MapGet("/api/groups", (IAccessService s) => s.Groups());
 app.MapPost("/api/sync", async (ISyncService s) => { await s.Sync(); return Results.Ok(); });
+app.MapPost("/api/webhook", async (HttpRequest request, WorkflowEvent ev, Workflow workflow) =>
+{
+    if (!workflow.Authorized(request.Headers["X-Webhook-Secret"].ToString())) return Results.Unauthorized();
+    if (string.IsNullOrWhiteSpace(ev.EventId) || ev.EventId.Length > 150 || ev.TicketId <= 0) return Results.BadRequest();
+    return Results.Ok(new { created = await workflow.Handle(ev) });
+});
 app.Run();
