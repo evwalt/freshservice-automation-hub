@@ -16,7 +16,7 @@ public sealed class Cab(IChangeService changes,IConfiguration config)
     {
         var until=from.AddDays(7);
         return (await changes.Changes()).Where(x=>x.Status is 1 or 2 && x.PlannedStartDate>=from && x.PlannedStartDate<until)
-            .OrderBy(x=>x.PlannedStartDate).Select(x=>new CabItem(x.Id,x.Subject,x.Risk,x.Impact,x.PlannedStartDate,x.PlannedEndDate,Field(x,"rollback_plan"),Field(x,"approval_status"),InFreeze(x.PlannedStartDate,x.PlannedEndDate))).ToList();
+            .OrderBy(x=>x.PlannedStartDate).Select(x=>new CabItem(x.Id,x.Subject,x.Risk,x.Impact,x.PlannedStartDate,x.PlannedEndDate,Field(x,"rollback_plan"),x.ApprovalStatus?.ToString() ?? Field(x,"approval_status"),InFreeze(x.PlannedStartDate,x.PlannedEndDate))).ToList();
     }
     private static string Field(Change change,string key) => change.CustomFields?.GetValueOrDefault(key).ToString() ?? "";
     public static string Markdown(DateTime from,IEnumerable<CabItem> items)

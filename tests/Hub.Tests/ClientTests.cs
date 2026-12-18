@@ -48,6 +48,8 @@ public class ClientTests
             Assert.Single(await db.Snapshots.ToListAsync());
             if (sql != null) {
                 Assert.Equal(1, await db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM dbo.SlaBreach").SingleAsync());
+                Assert.Equal(1, await db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM dbo.TicketAging").SingleAsync());
+                Assert.Equal(0, await db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM dbo.AssetWarranty").SingleAsync());
                 await db.Database.ExecuteSqlRawAsync("EXEC dbo.SlaMetrics 1, '2026-01-01', '2027-01-01'");
             }
         } finally { await db.Database.EnsureDeletedAsync(); }

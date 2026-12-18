@@ -18,13 +18,19 @@ public sealed class Services(HubDb db, IFreshservice api) : ITicketService, ICha
     public Task<List<Agent>> Agents(CancellationToken ct = default) => Read<Agent>("agents", ct);
     public Task<List<Group>> Groups(CancellationToken ct = default) => Read<Group>("groups", ct);
 
+    private static readonly SemaphoreSlim SyncGate = new(1);
     public async Task Sync(CancellationToken ct = default)
     {
-        await Pull<Ticket>("tickets", x => new Snapshot { Id=x.Id, UpdatedAt=x.UpdatedAt, Subject=x.Subject, GroupId=x.GroupId, Status=x.Status, CreatedAt=x.CreatedAt, DueBy=x.DueBy, FirstRespondedAt=x.Stats?.FirstRespondedAt }, true, ct);
-        await Pull<Change>("changes", x => new Snapshot { Id=x.Id, UpdatedAt=x.UpdatedAt, Subject=x.Subject, Status=x.Status }, true, ct);
-        await Pull<Asset>("assets", x => new Snapshot { Id=x.DisplayId, UpdatedAt=x.UpdatedAt, Subject=x.Name, WarrantyExpires=Warranty(x) }, true, ct);
-        await Pull<Agent>("agents", x => new Snapshot { Id=x.Id, Subject=x.Email }, false, ct);
-        await Pull<Group>("groups", x => new Snapshot { Id=x.Id, Subject=x.Name }, false, ct);
+        await SyncGate.WaitAsync(ct);
+        try
+        {
+            await Pull<Ticket>("tickets", x => new Snapshot { Id=x.Id, UpdatedAt=x.UpdatedAt, Subject=x.Subject, GroupId=x.GroupId, Status=x.Status, CreatedAt=x.CreatedAt, DueBy=x.DueBy, FirstRespondedAt=x.Stats?.FirstRespondedAt }, true, ct);
+            await Pull<Change>("changes", x => new Snapshot { Id=x.Id, UpdatedAt=x.UpdatedAt, Subject=x.Subject, Status=x.Status }, true, ct);
+            await Pull<Asset>("assets", x => new Snapshot { Id=x.DisplayId, UpdatedAt=x.UpdatedAt, Subject=x.Name, WarrantyExpires=Warranty(x) }, true, ct);
+            await Pull<Agent>("agents", x => new Snapshot { Id=x.Id, Subject=x.Email }, false, ct);
+            await Pull<Group>("groups", x => new Snapshot { Id=x.Id, Subject=x.Name }, false, ct);
+        }
+        finally { SyncGate.Release(); }
     }
     public static DateTime? Warranty(Asset asset) => asset.TypeFields?.Where(x => x.Key.StartsWith("warranty_expiry")).Select(x => DateTime.TryParse(x.Value.ToString(), out var date) ? (DateTime?)date : null).FirstOrDefault();
     private async Task Pull<T>(string resource, Func<T, Snapshot> project, bool incremental, CancellationToken ct)

@@ -14,5 +14,5 @@
     private Report? report;
     protected override async Task OnInitializedAsync() { groups = await Access.Groups(); await Load(); }
     private async Task Load() => report = await Reports.Get(kind,group);
-    private string Export(string extension) => $"/api/reports/{kind}/{extension}?group={group}";
+    private string Export(string extension) => $"/api/reports/{kind}/{extension}" + (group.HasValue ? $"?group={group}" : "");
 }

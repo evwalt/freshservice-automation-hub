@@ -28,7 +28,7 @@ public sealed class Workflow(HubDb db, IFreshservice api, IConfiguration config)
                     var key = $"{ev.EventId}:{group}";
                     if (await db.Events.AnyAsync(x => x.Id == key, ct)) continue;
                     var groupId = config.GetValue<long>($"Onboarding:{group}");
-                    await api.Write<TicketTask>(HttpMethod.Post, $"tickets/{ev.TicketId}/tasks", new { title = $"Provision {group.ToLowerInvariant()}", group_id = groupId, status = 1 }, "task", ct);
+                    await api.CreateTask(ev.TicketId, $"Provision {group.ToLowerInvariant()}", groupId, ct);
                     db.Events.Add(new EventRecord { Id = key, ProcessedAt = DateTime.UtcNow });
                     await db.SaveChangesAsync(ct);
                     count++;
