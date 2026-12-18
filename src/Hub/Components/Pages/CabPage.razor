@@ -1,0 +1,15 @@
+@page "/cab"
+@inject Cab Service
+<h1>Weekly CAB pack</h1>
+<label for="week">Week starting (UTC)</label><input id="week" type="date" @bind="week" @bind:after="Load" />
+<p><a href="@Link("md")">Markdown export</a> | <a href="@Link("docx")">Word export</a></p>
+<table><caption>Pending changes (@items.Count)</caption><thead><tr><th scope="col">Change</th><th scope="col">Risk</th><th scope="col">Impact</th><th scope="col">Window (UTC)</th><th scope="col">Rollback</th><th scope="col">Approval</th><th scope="col">Freeze conflict</th></tr></thead><tbody>
+@foreach(var item in items) { <tr><td>@item.Id @item.Subject</td><td>@item.Risk</td><td>@item.Impact</td><td>@Reporting.Date(item.Start) to @Reporting.Date(item.End)</td><td>@item.Rollback</td><td>@item.Approval</td><td>@(item.Freeze?"YES":"No")</td></tr> }
+</tbody></table>
+@code {
+    private DateTime week=DateTime.UtcNow.Date;
+    private List<CabItem> items=[];
+    protected override Task OnInitializedAsync()=>Load();
+    private async Task Load()=>items=await Service.Get(week);
+    private string Link(string format)=>$"/api/cab/{format}?from={week:yyyy-MM-dd}";
+}

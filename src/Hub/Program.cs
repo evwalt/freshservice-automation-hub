@@ -19,6 +19,7 @@ builder.Services.AddHostedService<SyncWorker>();
 builder.Services.AddScoped<Workflow>();
 builder.Services.AddScoped<Reconciliation>();
 builder.Services.AddScoped<Reporting>();
+builder.Services.AddScoped<Cab>();
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 var app = builder.Build();
 using (var scope = app.Services.CreateScope()) await scope.ServiceProvider.GetRequiredService<HubDb>().Database.MigrateAsync();
@@ -45,6 +46,11 @@ app.MapGet("/api/reports/{kind}/{format}", async (string kind, string format, lo
 {
     var report = await reports.Get(kind,group);
     return format == "xlsx" ? Results.File(Reporting.Excel(report), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", kind+".xlsx") : Results.File(Reporting.Csv(report),"text/csv",kind+".csv");
+});
+app.MapGet("/api/cab/{format}", async (string format, DateTime from, Cab service) =>
+{
+    var items = await service.Get(from);
+    return format == "docx" ? Results.File(Cab.Word(from,items),"application/vnd.openxmlformats-officedocument.wordprocessingml.document","cab.docx") : Results.File(System.Text.Encoding.UTF8.GetBytes(Cab.Markdown(from,items)),"text/markdown","cab.md");
 });
 app.UseAntiforgery();
 app.MapRazorComponents<Hub.Components.App>().AddInteractiveServerRenderMode();
