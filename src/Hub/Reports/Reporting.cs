@@ -8,7 +8,7 @@ public sealed class Reporting(
     ITicketService tickets,
     IChangeService changes,
     IAssetService assets,
-    IAccessService access)
+    IAccessService access) : IReportService
 {
     public async Task<Report> Get(string kind, long? group)
     {
