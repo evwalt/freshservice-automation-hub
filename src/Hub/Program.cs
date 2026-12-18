@@ -17,6 +17,7 @@ builder.Services.AddScoped<IAccessService>(s => s.GetRequiredService<Services>()
 builder.Services.AddScoped<ISyncService>(s => s.GetRequiredService<Services>());
 builder.Services.AddHostedService<SyncWorker>();
 builder.Services.AddScoped<Workflow>();
+builder.Services.AddScoped<Reconciliation>();
 var app = builder.Build();
 using (var scope = app.Services.CreateScope()) await scope.ServiceProvider.GetRequiredService<HubDb>().Database.MigrateAsync();
 app.MapGet("/health", () => Results.Ok());
@@ -31,5 +32,11 @@ app.MapPost("/api/webhook", async (HttpRequest request, WorkflowEvent ev, Workfl
     if (!workflow.Authorized(request.Headers["X-Webhook-Secret"].ToString())) return Results.Unauthorized();
     if (string.IsNullOrWhiteSpace(ev.EventId) || ev.EventId.Length > 150 || ev.TicketId <= 0) return Results.BadRequest();
     return Results.Ok(new { created = await workflow.Handle(ev) });
+});
+app.MapPost("/api/access/preview", async (AccessRequest request, Reconciliation service) => Results.Ok(await service.Preview(request.Roster)));
+app.MapPost("/api/access/apply", async (AccessRequest request, Reconciliation service) =>
+{
+    try { return Results.Ok(new { applied = await service.Apply(request) }); }
+    catch (InvalidOperationException) { return Results.Conflict(); }
 });
 app.Run();
