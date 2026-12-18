@@ -19,6 +19,7 @@ builder.Services.AddScoped<Workflow>();
 builder.Services.AddScoped<Reconciliation>();
 builder.Services.AddScoped<Reporting>();
 builder.Services.AddScoped<Cab>();
+builder.Services.AddScoped<ICabService>(services => services.GetRequiredService<Cab>());
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 var app = builder.Build();
 using (var scope = app.Services.CreateScope()) await scope.ServiceProvider.GetRequiredService<HubDb>().Database.MigrateAsync();
@@ -54,3 +55,7 @@ app.MapGet("/api/cab/{format}", async (string format, DateTime from, Cab service
 app.UseAntiforgery();
 app.MapRazorComponents<Hub.Components.App>().AddInteractiveServerRenderMode();
 app.Run();
+
+public partial class Program
+{
+}

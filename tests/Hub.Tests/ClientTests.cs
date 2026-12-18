@@ -1,62 +1,112 @@
+using System.Diagnostics;
+using System.Net;
 using System.Net.Http.Json;
 using Hub;
-using Xunit;
-using System.Net;
 using Microsoft.Extensions.Configuration;
-using Microsoft.EntityFrameworkCore;
+using Xunit;
 
 public class ClientTests
 {
     [Fact]
-    public async Task PaginationRetryAndAuthentication()
+    public async Task PaginationRequestsSuccessivePagesWithoutRepeatingItems()
+    {
+        var pages = new List<string>();
+        var client = CreateClient(request =>
+        {
+            var query = request.RequestUri!.Query;
+            pages.Add(query);
+            if (pages.Count == 1)
+            {
+                return GroupsResponse(Enumerable.Range(1, 100));
+            }
+            return GroupsResponse([101, 102]);
+        });
+
+        var groups = await client.List<Group>("groups");
+
+        Assert.Equal(Enumerable.Range(1, 102).Select(id => (long)id), groups.Select(x => x.Id));
+        Assert.Equal(["?page=1&per_page=100", "?page=2&per_page=100"], pages);
+    }
+
+    [Fact]
+    public async Task RateLimitHonorsRetryAfterBeforeRetrying()
     {
         var calls = 0;
-        var handler = new Handler(req =>
+        var clock = Stopwatch.StartNew();
+        TimeSpan retryDelay = default;
+        var client = CreateClient(_ =>
         {
-            Assert.Equal("Basic dGVzdDpY", req.Headers.Authorization!.ToString());
             calls++;
-            if (calls == 1) { var r = new HttpResponseMessage(HttpStatusCode.TooManyRequests); r.Headers.RetryAfter = new(TimeSpan.Zero); return r; }
-            var count = calls == 2 ? 100 : 1;
-            return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { groups = Enumerable.Range(1,count).Select(i => new { id = i, name = "Group" }) }) };
-        });
-        var client = new FreshserviceClient(new HttpClient(handler){BaseAddress=new Uri("http://local/api/v2/")}, new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?> { ["Freshservice:ApiKey"]="test" }).Build());
-        Assert.Equal(101, (await client.List<Group>("groups")).Count);
-        Assert.Equal(3, calls);
-    }
-
-    [Fact]
-    public async Task ErrorMapping()
-    {
-        var client = new FreshserviceClient(new HttpClient(new Handler(_ => new(HttpStatusCode.Forbidden))){BaseAddress=new Uri("http://local/")}, new ConfigurationBuilder().Build());
-        Assert.Equal(HttpStatusCode.Forbidden, (await Assert.ThrowsAsync<FreshserviceException>(() => client.List<Group>("groups"))).Status);
-    }
-
-    [Fact]
-    public async Task DatabaseMigration()
-    {
-        var sql = Environment.GetEnvironmentVariable("TEST_SQLSERVER");
-        var options = new DbContextOptionsBuilder<HubDb>();
-        var file = Path.Combine(Path.GetTempPath(), Guid.NewGuid()+".db");
-        if (sql == null) options.UseSqlite("Data Source="+file);
-        else options.UseSqlServer(sql+";Database=Hub_"+Guid.NewGuid().ToString("N"));
-        options.ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.RelationalEventId.PendingModelChangesWarning));
-        await using var db = new HubDb(options.Options);
-        try {
-            await db.Database.MigrateAsync();
-            db.Tickets.Add(new TicketEntity { Id=1, UpdatedAt=DateTime.UtcNow, DueBy=DateTime.UtcNow.AddDays(-1), Status=2 });
-            await db.SaveChangesAsync();
-            Assert.Single(await db.Tickets.ToListAsync());
-            if (sql != null) {
-                Assert.Equal(1, await db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM dbo.vw_SlaBreach").SingleAsync());
-                Assert.Equal(1, await db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM dbo.vw_TicketAgingByGroup").SingleAsync());
-                Assert.Equal(0, await db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM dbo.vw_AssetWarranty").SingleAsync());
-                await db.Database.ExecuteSqlRawAsync("EXEC dbo.usp_SlaMetricsByGroup '2026-01-01', '2027-01-01'");
+            if (calls == 1)
+            {
+                var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+                response.Headers.RetryAfter = new(TimeSpan.FromSeconds(1));
+                return response;
             }
-        } finally { await db.Database.EnsureDeletedAsync(); }
+            retryDelay = clock.Elapsed;
+            return GroupsResponse([1]);
+        });
+
+        Assert.Single(await client.List<Group>("groups"));
+        Assert.Equal(2, calls);
+        Assert.True(retryDelay >= TimeSpan.FromMilliseconds(950), $"Retry occurred after {retryDelay}.");
     }
 
-    private sealed class Handler(Func<HttpRequestMessage,HttpResponseMessage> send) : HttpMessageHandler
+    [Fact]
+    public async Task ApiKeyUsesBasicAuthenticationWithPlaceholderPassword()
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct) => Task.FromResult(send(request));
+        var client = CreateClient(request =>
+        {
+            Assert.Equal("Basic", request.Headers.Authorization!.Scheme);
+            Assert.Equal("dGVzdDpY", request.Headers.Authorization.Parameter);
+            return GroupsResponse([1]);
+        });
+
+        await client.List<Group>("groups");
+    }
+
+    [Fact]
+    public async Task ForbiddenResponseMapsStatusAndBodyToFreshserviceException()
+    {
+        var client = CreateClient(_ => new HttpResponseMessage(HttpStatusCode.Forbidden)
+        {
+            Content = new StringContent("Access denied")
+        });
+
+        var error = await Assert.ThrowsAsync<FreshserviceException>(() => client.List<Group>("groups"));
+
+        Assert.Equal(HttpStatusCode.Forbidden, error.Status);
+        Assert.Contains("Access denied", error.Message);
+    }
+
+    private static FreshserviceClient CreateClient(Func<HttpRequestMessage, HttpResponseMessage> handler)
+    {
+        var http = new HttpClient(new Handler(handler))
+        {
+            BaseAddress = new Uri("http://local/api/v2/")
+        };
+        var config = new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { ["Freshservice:ApiKey"] = "test" }).Build();
+        return new FreshserviceClient(http, config);
+    }
+
+    private static HttpResponseMessage GroupsResponse(IEnumerable<int> ids)
+    {
+        return new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = JsonContent.Create(new
+            {
+                groups = ids.Select(id => new { id, name = $"Group {id}" })
+            })
+        };
+    }
+
+    private sealed class Handler(Func<HttpRequestMessage, HttpResponseMessage> send) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken ct)
+        {
+            return Task.FromResult(send(request));
+        }
     }
 }

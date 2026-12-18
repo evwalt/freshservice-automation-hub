@@ -3,7 +3,7 @@ using System.Xml.Linq;
 
 namespace Hub;
 
-public sealed class Cab(IChangeService changes, IConfiguration config)
+public sealed class Cab(IChangeService changes, IConfiguration config) : ICabService
 {
     public bool InFreeze(DateTime? start, DateTime? end)
     {
