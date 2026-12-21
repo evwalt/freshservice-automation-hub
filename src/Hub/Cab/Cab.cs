@@ -5,6 +5,10 @@ namespace Hub;
 
 public sealed class Cab(IChangeService changes, IConfiguration config) : ICabService
 {
+    // Freshservice change statuses: 1 Open, 2 Planning, 3 Awaiting Approval, 4 Pending Release, 5 Pending Review, 6 Closed.
+    // Changes in review have already been implemented, so CAB sees the first four.
+    public static bool Pending(int status) => status is >= 1 and <= 4;
+
     public bool InFreeze(DateTime? start, DateTime? end)
     {
         if (!start.HasValue)
@@ -20,10 +24,10 @@ public sealed class Cab(IChangeService changes, IConfiguration config) : ICabSer
     {
         var until = from.AddDays(7);
         return (await changes.Changes())
-            .Where(change => change.Status is 1 or 2 && change.PlannedStartDate >= from && change.PlannedStartDate < until)
+            .Where(change => Pending(change.Status) && change.PlannedStartDate >= from && change.PlannedStartDate < until)
             .OrderBy(change => change.PlannedStartDate)
             .Select(change => new CabItem(change.Id, change.Subject, change.Risk, change.Impact,
-                change.PlannedStartDate, change.PlannedEndDate, Field(change, "rollback_plan"),
+                change.PlannedStartDate, change.PlannedEndDate, change.BackoutPlan ?? "",
                 change.ApprovalStatus?.ToString() ?? Field(change, "approval_status"),
                 InFreeze(change.PlannedStartDate, change.PlannedEndDate)))
             .ToList();

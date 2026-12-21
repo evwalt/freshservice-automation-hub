@@ -21,9 +21,12 @@ public sealed class Services(HubDb db, IFreshservice api) :
             x.PlannedStartDate, x.PlannedEndDate, x.UpdatedAt,
             new Dictionary<string, JsonElement>
             {
-                ["rollback_plan"] = JsonSerializer.SerializeToElement(x.RollbackPlan ?? ""),
                 ["approval_status"] = JsonSerializer.SerializeToElement(x.ApprovalDescription ?? "")
-            }, x.ApprovalStatus)).ToList();
+            }, x.ApprovalStatus,
+            new Dictionary<string, JsonElement>
+            {
+                ["backout_plan"] = JsonSerializer.SerializeToElement(x.RollbackPlan ?? "")
+            })).ToList();
     }
 
     public async Task<List<Asset>> Assets(CancellationToken ct = default)
@@ -204,20 +207,28 @@ public sealed class Services(HubDb db, IFreshservice api) :
         };
     }
 
-    private static Task<ChangeEntity> ChangeRow(Change change, CancellationToken ct) => Task.FromResult(new ChangeEntity
+    private async Task<ChangeEntity> ChangeRow(Change change, CancellationToken ct)
     {
-        Id = change.Id,
-        Subject = change.Subject,
-        Status = change.Status,
-        Risk = change.Risk,
-        Impact = change.Impact,
-        PlannedStartDate = change.PlannedStartDate,
-        PlannedEndDate = change.PlannedEndDate,
-        UpdatedAt = change.UpdatedAt,
-        RollbackPlan = change.CustomFields?.GetValueOrDefault("rollback_plan").ToString(),
-        ApprovalStatus = change.ApprovalStatus,
-        ApprovalDescription = change.CustomFields?.GetValueOrDefault("approval_status").ToString()
-    });
+        // Planning fields are read from the change itself because the list view may omit them.
+        if (change.BackoutPlan is null && Cab.Pending(change.Status))
+        {
+            change = await api.Get<Change>($"changes/{change.Id}", "change", ct);
+        }
+        return new ChangeEntity
+        {
+            Id = change.Id,
+            Subject = change.Subject,
+            Status = change.Status,
+            Risk = change.Risk,
+            Impact = change.Impact,
+            PlannedStartDate = change.PlannedStartDate,
+            PlannedEndDate = change.PlannedEndDate,
+            UpdatedAt = change.UpdatedAt,
+            RollbackPlan = change.BackoutPlan,
+            ApprovalStatus = change.ApprovalStatus,
+            ApprovalDescription = change.CustomFields?.GetValueOrDefault("approval_status").ToString()
+        };
+    }
 
     private static Task<AssetEntity> AssetRow(Asset asset, CancellationToken ct) => Task.FromResult(new AssetEntity
     {

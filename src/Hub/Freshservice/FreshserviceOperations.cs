@@ -27,9 +27,9 @@ public static class FreshserviceOperations
     }
 
     public static Task<TicketTask> CreateTask(this IFreshservice client,
-        long ticketId, string title, long groupId, CancellationToken ct = default)
+        long ticketId, string title, string description, long groupId, CancellationToken ct = default)
     {
-        var body = new { title, group_id = groupId, status = 1 };
+        var body = new { title, description, group_id = groupId, status = 1 };
         return client.Write<TicketTask>(HttpMethod.Post, $"tickets/{ticketId}/tasks", body, "task", ct);
     }
 }

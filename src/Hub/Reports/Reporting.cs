@@ -10,8 +10,14 @@ public sealed class Reporting(
     IAssetService assets,
     IAccessService access) : IReportService
 {
+    public static readonly string[] Kinds = ["sla", "aging", "response", "changes", "assets"];
+
     public async Task<Report> Get(string kind, long? group)
     {
+        if (!Kinds.Contains(kind))
+        {
+            throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown report.");
+        }
         var now = DateTime.UtcNow;
         var filter = group.HasValue ? $"Group {group}" : "All groups";
         if (kind == "assets")
@@ -78,7 +84,7 @@ public sealed class Reporting(
         // Prevent spreadsheet applications from treating exported text as a formula.
         string Cell(string value)
         {
-            var safe = value.Length > 0 && "=+-@".Contains(value[0]) ? "'" + value : value;
+            var safe = value.Length > 0 && "=+-@\t\r".Contains(value[0]) ? "'" + value : value;
             return "\"" + safe.Replace("\"", "\"\"") + "\"";
         }
         var rows = new[] { new[] { report.Title }, new[] { report.Filter }, report.Columns }.Concat(report.Rows);

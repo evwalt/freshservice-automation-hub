@@ -1,7 +1,11 @@
 using Hub;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
+// Serves the Blazor script when the hub runs from build output. Published releases carry it in wwwroot.
+builder.WebHost.UseStaticWebAssets();
 
 builder.Services.AddDbContext<HubDb>(options =>
 {
@@ -32,6 +36,10 @@ builder.Services.AddScoped<Reporting>();
 builder.Services.AddScoped<IReportService>(services => services.GetRequiredService<Reporting>());
 builder.Services.AddScoped<Cab>();
 builder.Services.AddScoped<ICabService>(services => services.GetRequiredService<Cab>());
+builder.Services.AddAuthentication(OperatorAuthentication.SchemeName)
+    .AddScheme<AuthenticationSchemeOptions, OperatorAuthentication>(OperatorAuthentication.SchemeName, null);
+builder.Services.AddAuthorizationBuilder()
+    .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
 builder.Services.AddOpenApi();
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 
@@ -41,10 +49,13 @@ using (var scope = app.Services.CreateScope())
     await scope.ServiceProvider.GetRequiredService<HubDb>().Database.MigrateAsync();
 }
 
-app.MapGet("/health", () => Results.Ok());
+app.UseAuthentication();
+app.UseAuthorization();
+app.MapGet("/health", () => Results.Ok()).AllowAnonymous();
 app.MapOpenApi();
 app.MapHubApi();
 app.UseAntiforgery();
+app.MapStaticAssets();
 app.MapRazorComponents<Hub.Components.App>().AddInteractiveServerRenderMode();
 app.Run();
 

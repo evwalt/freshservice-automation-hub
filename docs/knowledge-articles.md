@@ -24,7 +24,7 @@
 4. Submit an authorized example event and verify that the three tasks appear under the parent ticket with the configured group assignments.
 5. Confirm that replaying the event creates zero additional tasks.
 
-**Troubleshooting:** A 401 indicates the header or configured secret needs correction. A 400 indicates missing or invalid event data. If task creation stops partway through the request, compare the Freshservice task list and stored event records before replay. Investigate throttling, group permissions, and ticket availability. Maintain the existing event identity during retry.
+**Troubleshooting:** A 401 indicates the header or configured secret needs correction. A 400 indicates missing or invalid event data. If task creation stops partway through the request, replay the same event. The hub matches the event ID in existing task descriptions and creates only the missing tasks. Investigate throttling, group permissions, and ticket availability. Maintain the existing event identity during retry.
 
 ## Category-based routing
 
@@ -49,7 +49,7 @@
 
 **Procedure**
 
-1. Obtain the current roster from its owner. Confirm its completeness because omitted agents are flagged as stale. Use the CSV header email,active,groups with semicolon-separated group IDs. For example:
+1. Obtain the current roster from its owner. Confirm its completeness because omitted agents are flagged as stale. An empty roster, or one that would deactivate more than half of the active agents, is rejected. Use the CSV header email,active,groups with semicolon-separated group IDs. For example:
 
 ```csv
 email,active,groups
@@ -57,12 +57,12 @@ alex@example.test,true,10;30
 sam@example.test,false,
 ```
 
-2. Submit the CSV as the roster string in a JSON request to POST /api/access/preview.
+2. Submit the CSV as the roster string in a JSON request to POST /api/access/preview, using the operator credentials.
 3. Review each change, including stale agents, membership mismatches, and active-state changes. Compare proposed privileges against the roster's approval and preserve the returned approval token.
 4. After approval, send the same roster plus the approvalToken in a JSON request to POST /api/access/apply. Confirm the applied count and review AccessAuditEntries.
 5. Verify resulting agent membership and state in Freshservice.
 
-**Troubleshooting:** A conflict response means the token and current diff do not match. Preview again and obtain approval for the newly computed changes. On a partially completed operation, compare audit entries against current Freshservice state before generating a new plan.
+**Troubleshooting:** A 400 response describes an invalid or incomplete roster. A conflict response means agent access or the roster changed after the preview. Preview again and obtain approval for the newly computed changes. An audit entry whose reason starts with Pending marks an interrupted change. Compare audit entries against current Freshservice state before generating a new plan.
 
 ## Incremental synchronization
 
@@ -107,7 +107,7 @@ sam@example.test,false,
 3. Ensure risk, impact, rollback, and approval details are complete in Freshservice before CAB.
 4. Export Word or Markdown and attach the review pack to the meeting record. Record CAB decisions against the individual changes.
 
-**Troubleshooting:** If a change is missing, verify its planned start falls within the selected seven-day period, that it is pending, and that synchronization is current. For a disputed freeze flag, verify both configured boundaries and the stored change window.
+**Troubleshooting:** If a change is missing, verify its planned start falls within the selected seven-day period, that its status is Open, Planning, Awaiting Approval, or Pending Release, and that synchronization is current. For a disputed freeze flag, verify both configured boundaries and the stored change window.
 
 ## Bulk administration
 

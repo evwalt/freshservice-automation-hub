@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using System.Text;
 using Microsoft.VisualBasic.FileIO;
 
 namespace Hub;
@@ -25,8 +24,13 @@ public sealed class Reconciliation(IFreshservice api, HubDb db)
             }
             roster.Add(row[0], (bool.Parse(row[1]), row[2].Split(';', StringSplitOptions.RemoveEmptyEntries).Select(long.Parse).Distinct().Order().ToArray()));
         }
+        if (roster.Count == 0)
+        {
+            throw new ArgumentException("The roster has no entries");
+        }
         var changes = new List<AccessChange>();
-        foreach (var agent in (await api.List<Agent>("agents")).OrderBy(x => x.Id))
+        var agents = (await api.List<Agent>("agents")).OrderBy(x => x.Id).ToList();
+        foreach (var agent in agents)
         {
             var exists = roster.TryGetValue(agent.Email, out var entry);
             var active = exists && entry.Active;
@@ -37,7 +41,16 @@ public sealed class Reconciliation(IFreshservice api, HubDb db)
                 changes.Add(new AccessChange(agent.Id, agent.Email, active, groups, reason));
             }
         }
-        var token = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(System.Text.Json.JsonSerializer.Serialize(changes))));
+        // A truncated roster looks like a mass departure, so stop before removing most of the desk.
+        var activeCount = agents.Count(x => x.Active);
+        var deactivations = agents.Count(x => x.Active && changes.Any(c => c.AgentId == x.Id && !c.Active));
+        if (deactivations * 2 > activeCount)
+        {
+            throw new ArgumentException($"The roster would deactivate {deactivations} of {activeCount} active agents. Confirm that it is complete");
+        }
+        // Approval covers the current access as well as the result, so any change after the preview voids it.
+        var current = agents.Select(x => new { x.Id, x.Active, Groups = (x.MemberOf ?? []).Order() });
+        var token = Convert.ToHexString(SHA256.HashData(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new { current, changes })));
         return new(token, changes);
     }
 
@@ -50,6 +63,18 @@ public sealed class Reconciliation(IFreshservice api, HubDb db)
         }
         foreach (var change in plan.Changes)
         {
+            // Record the intent first, so that an interrupted change leaves a pending audit entry.
+            var audit = new AccessAuditEntry
+            {
+                At = DateTime.UtcNow,
+                AgentId = change.AgentId,
+                Email = change.Email,
+                Active = change.Active,
+                Groups = string.Join(';', change.Groups),
+                Reason = $"Pending: {change.Reason}"
+            };
+            db.AccessAuditEntries.Add(audit);
+            await db.SaveChangesAsync();
             if (change.Active)
             {
                 var current = (await api.List<Agent>("agents")).Single(x => x.Id == change.AgentId);
@@ -63,15 +88,8 @@ public sealed class Reconciliation(IFreshservice api, HubDb db)
             {
                 await api.Write<Agent>(HttpMethod.Delete, $"agents/{change.AgentId}", new { }, "agent");
             }
-            db.AccessAuditEntries.Add(new AccessAuditEntry
-            {
-                At = DateTime.UtcNow,
-                AgentId = change.AgentId,
-                Email = change.Email,
-                Active = change.Active,
-                Groups = string.Join(';', change.Groups),
-                Reason = change.Reason
-            });
+            audit.At = DateTime.UtcNow;
+            audit.Reason = change.Reason;
             await db.SaveChangesAsync();
         }
         return plan.Changes.Count;

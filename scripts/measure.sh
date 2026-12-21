@@ -2,6 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 python3 - <<'PY'
+import base64
 import csv
 import io
 import json
@@ -14,12 +15,13 @@ from pathlib import Path
 
 base = "http://127.0.0.1:5080"
 fake = "http://127.0.0.1:5081"
+operator = "Basic " + base64.b64encode(b"demo:local-demo").decode()
 
 def request(path, body=None, headers=None, host=base):
     req = urllib.request.Request(
         host + path,
         data=json.dumps(body).encode() if body is not None else None,
-        headers={"Content-Type": "application/json", **(headers or {})},
+        headers={"Content-Type": "application/json", "Authorization": operator, **(headers or {})},
     )
     start = time.perf_counter()
     with urllib.request.urlopen(req) as response:

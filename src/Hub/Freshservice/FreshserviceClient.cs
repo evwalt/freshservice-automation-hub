@@ -53,7 +53,7 @@ public sealed class FreshserviceClient(HttpClient http, IConfiguration config) :
                 filter += "&include=type_fields&order_by=updated_at&order_type=desc";
             }
             using var response = await Send(HttpMethod.Get, $"{resource}?page={page}&per_page=100{filter}", null, ct);
-            var batch = response.RootElement.GetProperty(resource).Deserialize<List<T>>(Json)!;
+            var batch = response.RootElement.GetProperty(resource[(resource.LastIndexOf('/') + 1)..]).Deserialize<List<T>>(Json)!;
             if (resource == "assets" && since.HasValue)
             {
                 var current = batch.Where(x => x is Asset asset && asset.UpdatedAt >= since.Value).ToList();
@@ -72,6 +72,12 @@ public sealed class FreshserviceClient(HttpClient http, IConfiguration config) :
                 return values;
             }
         }
+    }
+
+    public async Task<T> Get<T>(string resource, string envelope, CancellationToken ct = default)
+    {
+        using var response = await Send(HttpMethod.Get, resource, null, ct);
+        return response.RootElement.GetProperty(envelope).Deserialize<T>(Json)!;
     }
 
     public async Task<T> Write<T>(HttpMethod method, string resource, object body, string envelope, CancellationToken ct = default)

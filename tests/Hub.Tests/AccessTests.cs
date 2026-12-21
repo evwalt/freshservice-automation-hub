@@ -89,6 +89,51 @@ public class AccessTests
         Assert.All(audit, x => Assert.NotEqual(default, x.At));
     }
 
+    [Fact]
+    public async Task ApprovalIsVoidWhenCurrentAccessChangesEvenIfTheResultIsTheSame()
+    {
+        await using var db = await CreateDatabase();
+        var api = CreateApi();
+        var service = new Reconciliation(api, db);
+        var plan = await service.Preview(Roster);
+
+        api.Agents[2] = api.Agents[2] with { MemberOf = [20] };
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.Apply(new(Roster, plan.ApprovalToken)));
+        Assert.Empty(api.Writes);
+    }
+
+    [Theory]
+    [InlineData("email,active,groups\n")]
+    [InlineData("email,active,groups\nalex@example.test,true,10\n")]
+    public async Task EmptyOrTruncatedRosterIsRejected(string roster)
+    {
+        await using var db = await CreateDatabase();
+        await Assert.ThrowsAsync<ArgumentException>(() => new Reconciliation(CreateApi(), db).Preview(roster));
+    }
+
+    [Fact]
+    public async Task InterruptedChangeLeavesPendingAuditEntry()
+    {
+        await using var db = await CreateDatabase();
+        var api = CreateApi();
+        api.OnWrite = write =>
+        {
+            if (write.Resource == "agents/2")
+            {
+                throw new HttpRequestException("Membership update failed");
+            }
+        };
+        var service = new Reconciliation(api, db);
+        var plan = await service.Preview(Roster);
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => service.Apply(new(Roster, plan.ApprovalToken)));
+
+        db.ChangeTracker.Clear();
+        var audit = await db.AccessAuditEntries.OrderBy(x => x.AgentId).ToListAsync();
+        Assert.Equal(["Membership mismatch", "Pending: Membership mismatch"], audit.Select(x => x.Reason));
+    }
+
     private static RecordingApi CreateApi()
     {
         var api = new RecordingApi();

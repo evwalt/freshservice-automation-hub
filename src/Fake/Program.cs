@@ -36,7 +36,6 @@ data["changes"] = JsonNode.Parse("""
         "planned_end_date": "2027-02-01T10:00:00Z",
         "updated_at": "2026-12-01T08:00:00Z",
         "custom_fields": {
-            "rollback_plan": "Restore prior package",
             "approval_status": "Pending"
         }
     }
@@ -122,6 +121,26 @@ app.MapGet("/api/v2/{resource}", (string resource, int? page, int? per_page, Dat
             filtered = filtered.OrderByDescending(x => x?["updated_at"]?.ToString());
         var result = filtered.Skip(((page ?? 1) - 1) * size).Take(size).Select(x => x!.DeepClone()).ToArray();
         return Results.Json(new Dictionary<string, object> { [resource] = result });
+    }
+});
+app.MapGet("/api/v2/changes/{id:long}", (long id) =>
+{
+    lock (gate)
+    {
+        var change = data["changes"].FirstOrDefault(x => (long?)x!["id"] == id)?.DeepClone();
+        if (change == null)
+        {
+            return Results.NotFound();
+        }
+        change["planning_fields"] = new JsonObject
+        {
+            ["backout_plan"] = new JsonObject
+            {
+                ["description"] = "<div>Restore prior package</div>",
+                ["description_text"] = "Restore prior package"
+            }
+        };
+        return Results.Json(new { change });
     }
 });
 app.MapPut("/api/v2/{resource}/{id:long}", (string resource, long id, JsonObject update) =>

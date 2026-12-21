@@ -24,17 +24,18 @@ Set the following in the protected host configuration, using the approved servic
 | Freshservice__BaseUrl | Freshservice API v2 URL with a trailing slash. |
 | Freshservice__ApiKey | Authorized API credential. |
 | Webhook__Secret | Shared secret matching the incoming Workflow Automator header. |
+| Operator__Username, Operator__Password | Credentials for the pages and API. Every request is refused until both are set. |
 | Onboarding__Access, Onboarding__Equipment, Onboarding__Accounts | Approved target group IDs. |
 | Routing__Hardware__Laptop | Example category-based group routing configuration. |
 | Freeze__Start, Freeze__End | UTC filing-season boundaries. |
 
 Bind HTTPS and restrict inbound access to the service desk network and explicitly allowed webhook sender. Confirm that the SQL identity can read and write its application tables. Arrange migration permissions and review the schema changes before startup. The hub applies EF Core migrations at startup.
 
-Configure the application pool for AlwaysRunning, enable application preload, and review idle timeout and recycling settings so the scheduled synchronization worker stays active. Coordinate planned recycling with webhook and report usage.
+Configure the application pool for AlwaysRunning, enable application preload, and set the idle timeout to 0 so that the scheduled synchronization worker stays active. Keep the pool at one worker process, because webhook and synchronization locks are held in memory. Host the hub at the root of its own site, since its links use root paths. Coordinate planned recycling with webhook and report usage.
 
 ## Authentication configuration
 
-For Windows Authentication, install and enable the IIS feature, disable anonymous access for the internal site, and restrict access to authorized operator groups through IIS authorization rules. Restrict a dedicated webhook ingress to the required endpoint when the upstream sender cannot authenticate with Windows credentials. Establish TLS and network controls on both entry points and verify the webhook secret independently.
+The hub enforces the operator credentials itself on every page and API route except /health and /api/webhook, which requires the shared secret. Leave IIS Basic and Windows Authentication disabled for the site so that the credentials reach the application, and serve it only over HTTPS. Restrict a dedicated webhook ingress to the required endpoint when the upstream sender is outside the service desk network. Establish TLS and network controls on both entry points and verify the webhook secret independently.
 
 ## Release verification
 

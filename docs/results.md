@@ -1,6 +1,6 @@
 # Results
 
-Measured on macOS-13.7.8-x86_64-i386-64bit-Mach-O (x86_64) using the local Freshservice fixture API and SQLite.
+Measured December 18, 2026 at revision 601486b on macOS-13.7.8-x86_64-i386-64bit-Mach-O (x86_64) using the local Freshservice fixture API and SQLite.
 
 - Onboarding created 3 routed tasks in 110.5 ms; replay created 0.
 - Roster reconciliation previewed 2 agent changes, applied 2 in 87.7 ms, and recorded 2 audit entries.

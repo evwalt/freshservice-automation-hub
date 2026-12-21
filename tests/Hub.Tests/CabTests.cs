@@ -23,6 +23,36 @@ public class CabTests
         Assert.Equal(expected, service.InFreeze(Parse(start), Parse(end)));
     }
 
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(2, true)]
+    [InlineData(3, true)]
+    [InlineData(4, true)]
+    [InlineData(5, false)]
+    [InlineData(6, false)]
+    public async Task PackIncludesEveryChangeNotYetImplemented(int status, bool expected)
+    {
+        var week = new DateTime(2027, 2, 1);
+        var service = new Cab(new ChangeSource([new Change(1, "Patch", status, 1, 1, week, null, week, null)]),
+            Configuration(week, week));
+
+        Assert.Equal(expected, (await service.Get(week)).Count == 1);
+    }
+
+    [Theory]
+    [InlineData("""{"backout_plan":{"description":"<p>Restore</p>","description_text":"Restore"}}""", "Restore")]
+    [InlineData("""{"backout_plan":{"description":"Restore"}}""", "Restore")]
+    [InlineData("{}", "")]
+    public async Task RollbackComesFromTheFreshserviceBackoutPlan(string planning, string expected)
+    {
+        var week = new DateTime(2027, 2, 1);
+        var fields = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, System.Text.Json.JsonElement>>(planning);
+        var service = new Cab(new ChangeSource([new Change(1, "Patch", 3, 1, 1, week, null, week, null, 1, fields)]),
+            Configuration(week, week));
+
+        Assert.Equal(expected, Assert.Single(await service.Get(week)).Rollback);
+    }
+
     [Fact]
     public async Task UpcomingPendingChangesRenderAndExportWithFreezeWarning()
     {
@@ -30,7 +60,7 @@ public class CabTests
         var source = new ChangeSource([
             new Change(1, "Portal patch", 1, 3, 2, week, week.AddHours(1), week, null, 1),
             new Change(2, "Later upgrade", 1, 1, 1, week.AddDays(7), week.AddDays(8), week, null),
-            new Change(3, "Closed change", 5, 1, 1, week, week.AddDays(1), week, null)
+            new Change(3, "Closed change", 6, 1, 1, week, week.AddDays(1), week, null)
         ]);
         var service = new Cab(source, Configuration(week.AddDays(-1), week.AddDays(2)));
         var item = Assert.Single(await service.Get(week));
