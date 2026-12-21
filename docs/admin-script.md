@@ -8,10 +8,10 @@ The administration script supports bulk equipment reassignment and agent deactiv
 
 | Parameter | Meaning |
 |---|---|
-| BaseUri | Freshservice API v2 base URI. |
+| BaseUri | Freshservice API v2 base URI. HTTPS is required except for a loopback address. |
 | ApiKey | API key for the authorized integration account. Supply it through protected configuration. |
 | AssetIds | One or more Freshservice asset display identifiers to reassign. |
-| UserId | Destination requester identifier when reassigning assets. |
+| UserId | Destination requester identifier when reassigning assets. Required with AssetIds. |
 | AgentIds | One or more agent identifiers to deactivate. |
 | WhatIf | Preview each target and proposed operation before sending mutation requests. |
 
